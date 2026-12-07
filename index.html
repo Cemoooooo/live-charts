@@ -30,18 +30,20 @@
   .row button { flex:0 0 auto; }
   #chart { flex:1; min-height:300px; border-top:1px solid var(--line); }
   #chart > div { height:100%; }
-  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px;
-    width:min(94vw,460px); max-height:88dvh; padding:14px; overflow:hidden; }
-  dialog[open] { display:flex; flex-direction:column; }
+  .overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.65);
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:calc(env(safe-area-inset-top) + 10px) 8px 10px; }
+  .overlay[hidden] { display:none; }
+  .sheet { background:var(--panel); border:1px solid var(--line); border-radius:12px; width:min(100%,460px);
+    max-height:100%; padding:12px; display:flex; flex-direction:column; }
+  .sheethead { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .sheet h2 { margin:0; font-size:17px; }
   #list { overflow-y:auto; -webkit-overflow-scrolling:touch; flex:1; min-height:60px; margin-top:8px; }
   .addrow { display:flex; gap:6px; align-items:center; }
-  .addrow input { flex:1; }
+  .addrow input { flex:1; min-width:0; margin:0; }
   .addrow button { flex:0 0 auto; padding:9px 14px; }
   #hint { min-height:18px; font-size:13px; color:var(--muted); }
-  dialog::backdrop { background:rgba(0,0,0,.6); }
-  dialog h2 { margin:0 0 6px; font-size:17px; }
-  dialog p { color:var(--muted); margin:4px 0 10px; font-size:13px; }
-  .item { display:flex; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--line); }
+    .item { display:flex; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--line); }
   .item span { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .item code { color:var(--muted); font-size:12px; }
   input { font:16px inherit; width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line);
@@ -52,26 +54,26 @@
 <body>
 <header>
   <h1 id="title">Live-Charts</h1>
+  <span style="color:var(--muted);font-size:12px">v3</span>
   <button id="editBtn" aria-label="Watchlist bearbeiten">✎ Liste</button>
 </header>
 <div class="row" id="watchlist"></div>
 <div class="row" id="intervals"></div>
 <div id="chart"><div id="tv"></div></div>
 
-<dialog id="editor">
-  <h2>Watchlist</h2>
-  <form id="addForm" class="addrow" autocomplete="off">
-    <input id="newQ" list="known" placeholder="Name oder Symbol, z. B. Symrise" autocorrect="off" enterkeyhint="done">
-    <button type="submit" id="addBtn" class="on">Hinzufügen</button>
-  </form>
-  <datalist id="known"></datalist>
-  <div id="hint">Tippe einen Namen, wähle einen Vorschlag, dann „Hinzufügen“.</div>
-  <div class="actions" style="margin-top:4px">
-    <button type="button" id="resetBtn">Standard</button>
-    <button type="button" id="closeBtn">Fertig</button>
+<div id="editor" class="overlay" hidden>
+  <div class="sheet">
+    <div class="sheethead"><h2>Watchlist</h2><button type="button" id="closeBtn" class="on">Fertig</button></div>
+    <div class="addrow">
+      <input id="newQ" list="known" type="text" placeholder="Name, z. B. Symrise" autocorrect="off" autocomplete="off" enterkeyhint="go">
+      <button type="button" id="addBtn" class="on">Hinzufügen</button>
+    </div>
+    <datalist id="known"></datalist>
+    <div id="hint"></div>
+    <div id="list"></div>
+    <div class="actions"><button type="button" id="resetBtn">Auf Standard zurücksetzen</button></div>
   </div>
-  <div id="list"></div>
-</dialog>
+</div>
 
 <script>
 const DEFAULT_LIST = [
@@ -199,8 +201,8 @@ function renderEditor() {
 }
 function commit() { save("lc.list", list); renderEditor(); renderButtons(); }
 
-$("editBtn").onclick = () => { renderEditor(); $("hint").textContent = "Tippe einen Namen, wähle einen Vorschlag, dann „Hinzufügen“."; $("editor").showModal(); };
-$("closeBtn").onclick = () => { $("editor").close(); update(); };
+$("editBtn").onclick = () => { renderEditor(); $("hint").textContent = "Tippe einen Namen, wähle einen Vorschlag, dann „Hinzufügen“."; $("editor").hidden = false; };
+$("closeBtn").onclick = () => { $("newQ").blur(); $("editor").hidden = true; update(); };
 function resolve(q) {
   const t = q.trim(); if (!t) return null;
   const low = t.toLowerCase();
@@ -214,17 +216,17 @@ function resolve(q) {
   return { n: t.toUpperCase(), s: "XETR:" + t.toUpperCase() };
 }
 $("known").innerHTML = Object.keys(KNOWN).map(k => `<option value="${k}">`).join("");
-$("addForm").addEventListener("submit", e => {
-  e.preventDefault();
+function addCurrent() {
   const r = resolve($("newQ").value);
   if (!r) { $("hint").textContent = "Bitte erst einen Namen eingeben."; return; }
   if (!list.some(x => x.s === r.s)) list.push(r);
   $("newQ").value = "";
-  $("newQ").blur();
   $("hint").textContent = "✓ " + r.n + " (" + r.s + ") hinzugefügt.";
   state.s = r.s;
   commit();
-});
+}
+$("addBtn").addEventListener("click", addCurrent);
+$("newQ").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addCurrent(); } });
 $("resetBtn").onclick = () => { list = DEFAULT_LIST.slice(); commit(); };
 
 update();

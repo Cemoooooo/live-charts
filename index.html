@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live-Charts</title>
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Live-Charts">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e8ee; --muted:#8b92a3; --accent:#3d8bfd; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font:15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { display:flex; align-items:center; gap:8px; padding:8px 10px; }
+  header h1 { font-size:17px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header h1 small { color:var(--muted); font-weight:400; font-size:13px; margin-left:6px; }
+  button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; cursor:pointer; }
+  button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .row { display:flex; gap:6px; overflow-x:auto; padding:0 10px 8px; scrollbar-width:none; }
+  .row::-webkit-scrollbar { display:none; }
+  .row button { flex:0 0 auto; }
+  #chart { flex:1; min-height:300px; border-top:1px solid var(--line); }
+  #chart > div { height:100%; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px;
+    width:min(94vw,460px); max-height:85dvh; padding:14px; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h2 { margin:0 0 6px; font-size:17px; }
+  dialog p { color:var(--muted); margin:4px 0 10px; font-size:13px; }
+  .item { display:flex; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--line); }
+  .item span { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .item code { color:var(--muted); font-size:12px; }
+  input { font:16px inherit; width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:8px; margin:4px 0; }
+  .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Live-Charts</h1>
+  <button id="editBtn" aria-label="Watchlist bearbeiten">✎ Liste</button>
+</header>
+<div class="row" id="watchlist"></div>
+<div class="row" id="intervals"></div>
+<div id="chart"><div id="tv"></div></div>
+
+<dialog id="editor">
+  <h2>Watchlist</h2>
+  <p>Symbol im TradingView-Format eintragen, z.&nbsp;B. <b>XETR:SAP</b>, <b>NASDAQ:AAPL</b>, <b>BITSTAMP:ETHEUR</b>. Im Chart oben links kannst du außerdem jedes Symbol direkt suchen.</p>
+  <div id="list"></div>
+  <input id="newName" placeholder="Name (z. B. Infineon)">
+  <input id="newSym" placeholder="Symbol (z. B. XETR:IFX)" autocapitalize="characters" autocorrect="off">
+  <div class="actions">
+    <button id="resetBtn">Standard</button>
+    <button id="addBtn">Hinzufügen</button>
+    <button id="closeBtn" class="on">Fertig</button>
+  </div>
+</dialog>
+
+<script>
+const DEFAULT_LIST = [
+  { n: "DAX", s: "PEPPERSTONE:GER40" },
+  { n: "Nasdaq 100", s: "PEPPERSTONE:NAS100" },
+  { n: "Gold €", s: "OANDA:XAUEUR" },
+  { n: "Bitcoin €", s: "BITSTAMP:BTCEUR" },
+  { n: "EUR/USD", s: "FX:EURUSD" },
+  { n: "SAP", s: "XETR:SAP" },
+  { n: "Siemens", s: "XETR:SIE" },
+  { n: "Allianz", s: "XETR:ALV" },
+  { n: "Rheinmetall", s: "XETR:RHM" },
+  { n: "Dt. Telekom", s: "XETR:DTE" },
+  { n: "Nvidia", s: "NASDAQ:NVDA" },
+  { n: "Apple", s: "NASDAQ:AAPL" },
+  { n: "Microsoft", s: "NASDAQ:MSFT" },
+  { n: "Tesla", s: "NASDAQ:TSLA" },
+  { n: "Ethereum €", s: "BITSTAMP:ETHEUR" }
+];
+const INTERVALS = [["1","1m"],["5","5m"],["15","15m"],["60","1h"],["240","4h"],["D","Tag"],["W","Woche"]];
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+let list = load("lc.list", DEFAULT_LIST);
+let state = load("lc.state", { s: list[0]?.s || "PEPPERSTONE:GER40", i: "15" });
+
+const $ = id => document.getElementById(id);
+
+function renderButtons() {
+  $("watchlist").innerHTML = "";
+  list.forEach(it => {
+    const b = document.createElement("button");
+    b.textContent = it.n;
+    if (it.s === state.s) b.className = "on";
+    b.onclick = () => { state.s = it.s; update(); };
+    $("watchlist").appendChild(b);
+  });
+  $("intervals").innerHTML = "";
+  INTERVALS.forEach(([v, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (v === state.i) b.className = "on";
+    b.onclick = () => { state.i = v; update(); };
+    $("intervals").appendChild(b);
+  });
+  const cur = list.find(x => x.s === state.s);
+  $("title").innerHTML = (cur ? cur.n : "Live-Charts") + "<small>" + state.s + "</small>";
+}
+
+function renderChart() {
+  const box = $("tv");
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "tradingview-widget-container";
+  wrap.style.height = "100%";
+  const inner = document.createElement("div");
+  inner.className = "tradingview-widget-container__widget";
+  inner.style.height = "100%";
+  wrap.appendChild(inner);
+  const sc = document.createElement("script");
+  sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+  sc.async = true;
+  sc.textContent = JSON.stringify({
+    autosize: true,
+    symbol: state.s,
+    interval: state.i,
+    timezone: "Europe/Berlin",
+    theme: "dark",
+    style: "1",
+    locale: "de_DE",
+    backgroundColor: "#0f1115",
+    allow_symbol_change: true,
+    hide_side_toolbar: false,
+    withdateranges: true,
+    save_image: false,
+    calendar: false,
+    support_host: "https://www.tradingview.com"
+  });
+  wrap.appendChild(sc);
+  box.appendChild(wrap);
+}
+
+function update() {
+  save("lc.state", state);
+  renderButtons();
+  renderChart();
+}
+
+function renderEditor() {
+  $("list").innerHTML = "";
+  list.forEach((it, idx) => {
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = `<span>${it.n.replace(/</g,"&lt;")} <code>${it.s.replace(/</g,"&lt;")}</code></span>`;
+    const up = document.createElement("button"); up.textContent = "↑";
+    up.onclick = () => { if (idx > 0) { [list[idx-1], list[idx]] = [list[idx], list[idx-1]]; commit(); } };
+    const del = document.createElement("button"); del.textContent = "✕";
+    del.onclick = () => { list.splice(idx, 1); commit(); };
+    row.append(up, del);
+    $("list").appendChild(row);
+  });
+}
+function commit() { save("lc.list", list); renderEditor(); renderButtons(); }
+
+$("editBtn").onclick = () => { renderEditor(); $("editor").showModal(); };
+$("closeBtn").onclick = () => $("editor").close();
+$("addBtn").onclick = () => {
+  const s = $("newSym").value.trim().toUpperCase();
+  if (!s) return;
+  const n = $("newName").value.trim() || s.split(":").pop();
+  list.push({ n, s });
+  $("newSym").value = ""; $("newName").value = "";
+  commit();
+};
+$("resetBtn").onclick = () => { list = DEFAULT_LIST.slice(); commit(); };
+
+update();
+</script>
+</body>
+</html>

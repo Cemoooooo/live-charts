@@ -31,7 +31,13 @@
   #chart { flex:1; min-height:300px; border-top:1px solid var(--line); }
   #chart > div { height:100%; }
   dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px;
-    width:min(94vw,460px); max-height:85dvh; padding:14px; }
+    width:min(94vw,460px); max-height:88dvh; padding:14px; overflow:hidden; }
+  dialog[open] { display:flex; flex-direction:column; }
+  #list { overflow-y:auto; -webkit-overflow-scrolling:touch; flex:1; min-height:60px; margin-top:8px; }
+  .addrow { display:flex; gap:6px; align-items:center; }
+  .addrow input { flex:1; }
+  .addrow button { flex:0 0 auto; padding:9px 14px; }
+  #hint { min-height:18px; font-size:13px; color:var(--muted); }
   dialog::backdrop { background:rgba(0,0,0,.6); }
   dialog h2 { margin:0 0 6px; font-size:17px; }
   dialog p { color:var(--muted); margin:4px 0 10px; font-size:13px; }
@@ -54,15 +60,17 @@
 
 <dialog id="editor">
   <h2>Watchlist</h2>
-  <p>Symbol im TradingView-Format eintragen, z.&nbsp;B. <b>XETR:SAP</b>, <b>NASDAQ:AAPL</b>, <b>BITSTAMP:ETHEUR</b>. Im Chart oben links kannst du außerdem jedes Symbol direkt suchen.</p>
-  <div id="list"></div>
-  <input id="newName" placeholder="Name (z. B. Infineon)">
-  <input id="newSym" placeholder="Symbol (z. B. XETR:IFX)" autocapitalize="characters" autocorrect="off">
-  <div class="actions">
-    <button id="resetBtn">Standard</button>
-    <button id="addBtn">Hinzufügen</button>
-    <button id="closeBtn" class="on">Fertig</button>
+  <form id="addForm" class="addrow" autocomplete="off">
+    <input id="newQ" list="known" placeholder="Name oder Symbol, z. B. Symrise" autocorrect="off" enterkeyhint="done">
+    <button type="submit" id="addBtn" class="on">Hinzufügen</button>
+  </form>
+  <datalist id="known"></datalist>
+  <div id="hint">Tippe einen Namen, wähle einen Vorschlag, dann „Hinzufügen“.</div>
+  <div class="actions" style="margin-top:4px">
+    <button type="button" id="resetBtn">Standard</button>
+    <button type="button" id="closeBtn">Fertig</button>
   </div>
+  <div id="list"></div>
 </dialog>
 
 <script>
@@ -83,6 +91,28 @@ const DEFAULT_LIST = [
   { n: "Tesla", s: "NASDAQ:TSLA" },
   { n: "Ethereum €", s: "BITSTAMP:ETHEUR" }
 ];
+const KNOWN = {
+  "Adidas":"XETR:ADS","Airbus":"XETR:AIR","Allianz":"XETR:ALV","BASF":"XETR:BAS","Bayer":"XETR:BAYN",
+  "Beiersdorf":"XETR:BEI","BMW":"XETR:BMW","Brenntag":"XETR:BNR","Commerzbank":"XETR:CBK","Continental":"XETR:CON",
+  "Daimler Truck":"XETR:DTG","Deutsche Bank":"XETR:DBK","Deutsche Börse":"XETR:DB1","DHL Group":"XETR:DHL",
+  "Deutsche Telekom":"XETR:DTE","E.ON":"XETR:EOAN","Fresenius":"XETR:FRE","Hannover Rück":"XETR:HNR1",
+  "Heidelberg Materials":"XETR:HEI","Henkel":"XETR:HEN3","Infineon":"XETR:IFX","Mercedes-Benz":"XETR:MBG",
+  "Merck KGaA":"XETR:MRK","MTU Aero Engines":"XETR:MTX","Münchener Rück":"XETR:MUV2","Porsche AG":"XETR:P911",
+  "Porsche SE":"XETR:PAH3","Qiagen":"XETR:QIA","Rheinmetall":"XETR:RHM","RWE":"XETR:RWE","SAP":"XETR:SAP",
+  "Siemens":"XETR:SIE","Siemens Energy":"XETR:ENR","Siemens Healthineers":"XETR:SHL","Sartorius":"XETR:SRT3",
+  "Symrise":"XETR:SY1","Volkswagen":"XETR:VOW3","Vonovia":"XETR:VNA","Zalando":"XETR:ZAL","Hensoldt":"XETR:HAG",
+  "Renk":"XETR:R3NK","Lufthansa":"XETR:LHA","Puma":"XETR:PUM","TUI":"XETR:TUI1","Delivery Hero":"XETR:DHER",
+  "HelloFresh":"XETR:HFG","Nordex":"XETR:NDX1","Thyssenkrupp":"XETR:TKA","Aixtron":"XETR:AIXA","Covestro":"XETR:1COV",
+  "Apple":"NASDAQ:AAPL","Microsoft":"NASDAQ:MSFT","Nvidia":"NASDAQ:NVDA","Amazon":"NASDAQ:AMZN","Alphabet (Google)":"NASDAQ:GOOGL",
+  "Meta (Facebook)":"NASDAQ:META","Tesla":"NASDAQ:TSLA","AMD":"NASDAQ:AMD","Netflix":"NASDAQ:NFLX","Palantir":"NASDAQ:PLTR",
+  "Broadcom":"NASDAQ:AVGO","Intel":"NASDAQ:INTC","Coinbase":"NASDAQ:COIN","MicroStrategy":"NASDAQ:MSTR",
+  "JPMorgan":"NYSE:JPM","Visa":"NYSE:V","Coca-Cola":"NYSE:KO","Disney":"NYSE:DIS","Berkshire Hathaway":"NYSE:BRK.B",
+  "Novo Nordisk":"NYSE:NVO","ASML":"NASDAQ:ASML","TSMC":"NYSE:TSM",
+  "DAX":"PEPPERSTONE:GER40","Nasdaq 100":"PEPPERSTONE:NAS100","S&P 500":"PEPPERSTONE:US500","Dow Jones":"PEPPERSTONE:US30",
+  "Euro Stoxx 50":"PEPPERSTONE:EUSTX50","Gold €":"OANDA:XAUEUR","Gold $":"OANDA:XAUUSD","Silber $":"OANDA:XAGUSD",
+  "Öl Brent":"OANDA:BCOUSD","EUR/USD":"FX:EURUSD","Bitcoin €":"BITSTAMP:BTCEUR","Ethereum €":"BITSTAMP:ETHEUR",
+  "Solana €":"KRAKEN:SOLEUR","XRP €":"BITSTAMP:XRPEUR"
+};
 const INTERVALS = [["1","1m"],["5","5m"],["15","15m"],["60","1h"],["240","4h"],["D","Tag"],["W","Woche"]];
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -169,16 +199,32 @@ function renderEditor() {
 }
 function commit() { save("lc.list", list); renderEditor(); renderButtons(); }
 
-$("editBtn").onclick = () => { renderEditor(); $("editor").showModal(); };
-$("closeBtn").onclick = () => $("editor").close();
-$("addBtn").onclick = () => {
-  const s = $("newSym").value.trim().toUpperCase();
-  if (!s) return;
-  const n = $("newName").value.trim() || s.split(":").pop();
-  list.push({ n, s });
-  $("newSym").value = ""; $("newName").value = "";
+$("editBtn").onclick = () => { renderEditor(); $("hint").textContent = "Tippe einen Namen, wähle einen Vorschlag, dann „Hinzufügen“."; $("editor").showModal(); };
+$("closeBtn").onclick = () => { $("editor").close(); update(); };
+function resolve(q) {
+  const t = q.trim(); if (!t) return null;
+  const low = t.toLowerCase();
+  let hit = Object.keys(KNOWN).find(k => k.toLowerCase() === low)
+         || Object.keys(KNOWN).find(k => k.toLowerCase().startsWith(low))
+         || Object.keys(KNOWN).find(k => k.toLowerCase().includes(low));
+  if (hit) return { n: hit, s: KNOWN[hit] };
+  const sym = Object.values(KNOWN).find(v => v.split(":")[1] === t.toUpperCase());
+  if (sym) return { n: Object.keys(KNOWN).find(k => KNOWN[k] === sym), s: sym };
+  if (t.includes(":")) return { n: t.split(":").pop().toUpperCase(), s: t.toUpperCase() };
+  return { n: t.toUpperCase(), s: "XETR:" + t.toUpperCase() };
+}
+$("known").innerHTML = Object.keys(KNOWN).map(k => `<option value="${k}">`).join("");
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const r = resolve($("newQ").value);
+  if (!r) { $("hint").textContent = "Bitte erst einen Namen eingeben."; return; }
+  if (!list.some(x => x.s === r.s)) list.push(r);
+  $("newQ").value = "";
+  $("newQ").blur();
+  $("hint").textContent = "✓ " + r.n + " (" + r.s + ") hinzugefügt.";
+  state.s = r.s;
   commit();
-};
+});
 $("resetBtn").onclick = () => { list = DEFAULT_LIST.slice(); commit(); };
 
 update();
